@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Habit Tracker — трекер привычек</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=DM+Serif+Display&display=swap');
+:root{--forest:#12372a;--sage:#f1f5ee;--orange:#ff6b00;--card:#fafcf8;--soft:rgba(18,55,42,.06);--line:rgba(18,55,42,.12);--muted:rgba(18,55,42,.6)}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:"DM Sans",system-ui,sans-serif;background:var(--sage);color:var(--forest);min-height:100vh;display:flex;justify-content:center;padding:36px 14px}
+.app{width:100%;max-width:780px}
+.head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:22px;gap:12px;flex-wrap:wrap}
+h1{font-family:"DM Serif Display",Georgia,serif;font-size:42px;font-weight:400;line-height:1}
+h1 span{color:var(--orange)}
+.sub{color:var(--muted);font-size:14px;margin-top:8px}
+.week{display:flex;align-items:center;gap:8px}
+.week button{background:var(--card);border:1px solid var(--line);border-radius:50%;width:38px;height:38px;cursor:pointer;font-size:18px;color:var(--forest)}
+.week span{font-size:14px;color:var(--muted);min-width:150px;text-align:center;font-weight:500}
+.summary{display:grid;grid-template-columns:repeat(3,1fr);gap:0;margin-bottom:18px;background:var(--forest);border-radius:24px;overflow:hidden}
+.summary div{padding:18px 20px;color:var(--sage);border-right:1px solid rgba(241,245,238,.15)}
+.summary div:last-child{border:none}
+.summary b{font-family:"DM Serif Display",Georgia,serif;font-size:36px;font-weight:400;display:block;color:var(--orange)}
+.summary span{font-size:12px;opacity:.7}
+.table{background:var(--card);border-radius:24px;border:1px solid var(--line);overflow-x:auto}
+table{width:100%;border-collapse:collapse;min-width:620px}
+th{font-size:12px;color:var(--muted);font-weight:500;padding:14px 6px;text-align:center}
+th small{display:block;font-size:17px;color:var(--forest);font-weight:700}
+th.today small{background:var(--forest);color:var(--sage);border-radius:50%;width:30px;height:30px;line-height:30px;margin:2px auto 0}
+td{padding:10px 6px;border-top:1px solid var(--line);text-align:center}
+td.name{text-align:left;padding-left:18px;min-width:190px}
+td.name b{font-size:15px;display:block;font-weight:500}
+td.name span{font-size:12px;color:var(--muted)}
+.chk{width:36px;height:36px;border-radius:50%;border:2px solid var(--line);background:transparent;cursor:pointer;font-size:16px;font-weight:700;transition:transform .1s;color:var(--forest)}
+.chk:hover{border-color:var(--forest)}
+.chk:active{transform:scale(.9)}
+.chk.on{border-color:var(--orange);background:var(--orange) !important;color:var(--forest)}
+.chk:disabled{opacity:.3;cursor:not-allowed}
+.del{background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;padding:4px}
+.del:hover{color:var(--forest)}
+.progress{height:5px;background:var(--soft);border-radius:5px;margin-top:6px;overflow:hidden}
+.progress div{height:100%;border-radius:5px;background:var(--forest) !important}
+form{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}
+form input{flex:1;min-width:200px;border:1px solid var(--line);border-radius:999px;padding:13px 18px;font-size:15px;background:var(--card);color:var(--forest);font-family:inherit}
+form input:focus{outline:2px solid var(--forest)}
+.colors{display:none}
+form button{background:var(--forest);color:var(--sage);border:none;border-radius:999px;padding:13px 24px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}
+.empty{padding:30px;text-align:center;color:var(--muted)}
+@media(max-width:560px){.summary b{font-size:26px}.summary div{padding:14px}h1{font-size:34px}}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head">
+    <div><h1>Habit<span>.</span></h1><p class="sub">Отмечайте полезные привычки каждый день и следите за сериями</p></div>
+    <div class="week"><button id="prev">‹</button><span id="range"></span><button id="next">›</button></div>
+  </div>
+  <div class="summary">
+    <div><b id="todayDone">0/0</b><span>выполнено сегодня</span></div>
+    <div><b id="weekPct">0%</b><span>выполнено за неделю</span></div>
+    <div><b id="bestStreak">0</b><span>лучшая серия (дней)</span></div>
+  </div>
+  <div class="table"><table><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+  <form id="form">
+    <input id="name" placeholder="Новая привычка, например «Читать 20 минут»" maxlength="40" required>
+    <div class="colors" id="colors"></div>
+    <button>Добавить</button>
+  </form>
+</div>
+<script>
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const COLORS=['#16a34a','#0ea5e9','#f97316','#a855f7','#ec4899','#eab308'];
+const DAYS=['Пн','Вт','Ср','Чт','Пт','Сб','Вс'];
+const key=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const todayKey=key(new Date());
+function seed(){const h=[{id:1,name:'Пить 2 литра воды',color:'#0ea5e9',done:{}},{id:2,name:'Читать 20 минут',color:'#a855f7',done:{}},{id:3,name:'Зарядка',color:'#f97316',done:{}}];
+  for(let i=1;i<6;i++){const d=new Date();d.setDate(d.getDate()-i);if(i%2)h[0].done[key(d)]=1;h[1].done[key(d)]=1;if(i<3)h[2].done[key(d)]=1}return h}
+let habits=store.get('ht-habits',null)||seed();
+let offset=0;
+const $=id=>document.getElementById(id);
+$('colors').innerHTML=COLORS.map((c,i)=>`<label><input type="radio" name="color" value="${c}" ${i===0?'checked':''}><span style="background:${c}"></span></label>`).join('');
+function weekDays(){const now=new Date();const day=(now.getDay()+6)%7;const mon=new Date(now);mon.setDate(now.getDate()-day+offset*7);return [...Array(7)].map((_,i)=>{const d=new Date(mon);d.setDate(mon.getDate()+i);return d})}
+function streak(h){let s=0;const d=new Date();if(!h.done[key(d)])d.setDate(d.getDate()-1);while(h.done[key(d)]){s++;d.setDate(d.getDate()-1)}return s}
+function best(h){const ds=Object.keys(h.done).sort();let b=0,c=0,prev=null;for(const k of ds){const d=new Date(k+'T00:00');if(prev&&(d-prev)/864e5===1)c++;else c=1;b=Math.max(b,c);prev=d}return b}
+const esc=s=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function render(){
+  store.set('ht-habits',habits);
+  const days=weekDays();
+  $('range').textContent=days[0].toLocaleDateString('ru-RU',{day:'numeric',month:'short'})+' — '+days[6].toLocaleDateString('ru-RU',{day:'numeric',month:'short'});
+  $('next').disabled=offset>=0;$('next').style.opacity=offset>=0?.4:1;
+  $('thead').innerHTML='<tr><th style="text-align:left;padding-left:16px">Привычка</th>'+days.map((d,i)=>`<th class="${key(d)===todayKey?'today':''}">${DAYS[i]}<small>${d.getDate()}</small></th>`).join('')+'<th>Серия</th><th></th></tr>';
+  if(!habits.length){$('tbody').innerHTML='<tr><td colspan="10" class="empty">Добавьте первую привычку ниже</td></tr>'}
+  else $('tbody').innerHTML=habits.map(h=>{
+    const cnt=days.filter(d=>h.done[key(d)]).length;
+    return `<tr><td class="name"><b>${esc(h.name)}</b><span>${cnt}/7 на этой неделе</span><div class="progress"><div style="width:${cnt/7*100}%;background:${h.color}"></div></div></td>`+
+    days.map(d=>{const k=key(d),on=h.done[k],fut=k>todayKey;return `<td><button class="chk ${on?'on':''}" style="${on?'background:'+h.color:''}" data-h="${h.id}" data-d="${k}" ${fut?'disabled':''}>${on?'✓':''}</button></td>`}).join('')+
+    `<td><b>${streak(h)}</b></td><td><button class="del" data-del="${h.id}" title="Удалить">✕</button></td></tr>`}).join('');
+  const tdone=habits.filter(h=>h.done[todayKey]).length;
+  $('todayDone').textContent=tdone+'/'+habits.length;
+  const past=days.filter(d=>key(d)<=todayKey);
+  const total=habits.length*past.length, got=habits.reduce((s,h)=>s+past.filter(d=>h.done[key(d)]).length,0);
+  $('weekPct').textContent=(total?Math.round(got/total*100):0)+'%';
+  $('bestStreak').textContent=Math.max(0,...habits.map(best));
+}
+$('tbody').onclick=e=>{
+  const b=e.target.closest('.chk');
+  if(b&&!b.disabled){const h=habits.find(x=>x.id==b.dataset.h);if(h.done[b.dataset.d])delete h.done[b.dataset.d];else h.done[b.dataset.d]=1;render();return}
+  const d=e.target.closest('[data-del]');
+  if(d){const h=habits.find(x=>x.id==d.dataset.del);if(confirm('Удалить привычку «'+h.name+'» и всю её историю?')){habits=habits.filter(x=>x!==h);render()}}
+};
+$('prev').onclick=()=>{offset--;render()};
+$('next').onclick=()=>{if(offset<0){offset++;render()}};
+$('form').onsubmit=e=>{e.preventDefault();const n=$('name').value.trim();if(!n)return;habits.push({id:Date.now(),name:n,color:document.querySelector('input[name=color]:checked').value,done:{}});$('name').value='';render()};
+render();
+</script>
+</body>
+</html>
